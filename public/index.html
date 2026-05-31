@@ -1,0 +1,154 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<title>电力变压器绕组热点模拟</title>
+<link rel="stylesheet" href="style.css">
+<script src="network.js"></script>
+</head>
+<body>
+<header>
+  <h1>⚡ 电力变压器绕组热点模拟</h1>
+  <div class="status">
+    <span id="status-dot" class="dot off"></span>
+    <span id="status-text">未连接</span>
+  </div>
+</header>
+
+<main>
+  <section class="panel controls">
+    <h2>参数控制</h2>
+    <div class="ctrl">
+      <label>负载率 <span id="load-val">100</span>%</label>
+      <input type="range" id="load" min="0" max="150" step="1" value="100">
+    </div>
+    <div class="ctrl">
+      <label>环境温度 <span id="amb-val">25</span>°C</label>
+      <input type="range" id="amb" min="-20" max="50" step="1" value="25">
+    </div>
+    <div class="ctrl">
+      <label>油流循环速度</label>
+      <select id="oil-mode">
+        <option value="ONAN">ONAN 自然循环</option>
+        <option value="ONAF" selected>ONAF 强迫风冷</option>
+        <option value="OFAF">OFAF 强迫油循环</option>
+      </select>
+    </div>
+    <div class="ctrl">
+      <label>仿真时长 (秒)</label>
+      <input type="number" id="duration" value="600" min="60" max="7200" step="60">
+    </div>
+    <div class="ctrl">
+      <label>
+        <input type="checkbox" id="show-heatmap" checked> 显示温度热力图
+      </label>
+    </div>
+    <div class="ctrl">
+      <label>
+        <input type="checkbox" id="show-timeseries" checked> 显示时间序列
+      </label>
+    </div>
+    <div class="buttons">
+      <button id="btn-start">▶ 开始仿真</button>
+      <button id="btn-stop">■ 停止</button>
+      <button id="btn-save">💾 保存快照</button>
+      <button id="btn-load-guide">📋 负荷指南</button>
+    </div>
+
+    <h2>故障诊断</h2>
+    <div class="ctrl">
+      <label>油道堵塞 - 起始段 (0-20)</label>
+      <input type="number" id="blockage-start" value="8" min="0" max="20" step="1">
+    </div>
+    <div class="ctrl">
+      <label>油道堵塞 - 结束段 (0-20)</label>
+      <input type="number" id="blockage-end" value="12" min="0" max="20" step="1">
+    </div>
+    <div class="ctrl">
+      <label>堵塞严重度 <span id="blockage-val">70</span>%</label>
+      <input type="range" id="blockage-severity" min="0" max="100" step="5" value="70">
+    </div>
+    <div class="buttons">
+      <button id="btn-blockage-on">🔴 启用堵塞</button>
+      <button id="btn-blockage-off">🟢 解除堵塞</button>
+    </div>
+
+    <h2>负载档案</h2>
+    <div class="profile-form">
+      <input type="text" id="profile-name" placeholder="档案名称">
+      <button id="btn-save-profile">保存当前参数</button>
+    </div>
+    <ul id="profile-list" class="profile-list"></ul>
+  </section>
+
+  <section class="panel canvas-panel">
+    <div class="tabs">
+      <button class="tab active" data-tab="winding">绕组视图</button>
+      <button class="tab" data-tab="heatmap">温度热力图</button>
+      <button class="tab" data-tab="timeseries">时间序列</button>
+    </div>
+    <div class="tab-content active" data-tab="winding">
+      <canvas id="canvas" width="720" height="520"></canvas>
+      <div class="legend">
+        <span><i class="sw low"></i>冷</span>
+        <span><i class="sw mid"></i>温</span>
+        <span><i class="sw hot"></i>热</span>
+        <span><i class="sw danger"></i>危险</span>
+        <span class="legend-bubble">○ 气泡</span>
+      </div>
+    </div>
+    <div class="tab-content" data-tab="heatmap">
+      <canvas id="heatmap-canvas" width="720" height="520"></canvas>
+      <div class="heatmap-legend">
+        <canvas id="colorbar" width="300" height="30"></canvas>
+        <span id="temp-min">25°C</span>
+        <span id="temp-max">140°C</span>
+      </div>
+    </div>
+    <div class="tab-content" data-tab="timeseries">
+      <canvas id="timeseries-canvas" width="720" height="520"></canvas>
+      <div class="ts-legend">
+        <span><i class="sw ts-hot"></i>热点温度</span>
+        <span><i class="sw ts-oil"></i>顶层油温</span>
+        <span><i class="sw ts-avg"></i>平均绕组</span>
+      </div>
+    </div>
+  </section>
+
+  <section class="panel readouts">
+    <h2>实时数据</h2>
+    <div class="readout"><span>顶层油温</span><b id="r-top">--</b><i>°C</i></div>
+    <div class="readout"><span>平均绕组温度</span><b id="r-avg">--</b><i>°C</i></div>
+    <div class="readout hot"><span>绕组热点温度</span><b id="r-hot">--</b><i>°C</i></div>
+    <div class="readout"><span>热点梯度</span><b id="r-grad">--</b><i>K</i></div>
+    <div class="readout"><span>绝缘老化率</span><b id="r-age">--</b><i>×</i></div>
+    <div class="readout"><span>绝缘寿命损耗</span><b id="r-life">--</b><i>%</i></div>
+    <div class="readout"><span>油粘度修正</span><b id="r-visc">--</b><i>×</i></div>
+    <div class="readout"><span>油流状态</span><b id="r-flow">--</b><i></i></div>
+    <div class="readout"><span>仿真时间</span><b id="r-time">0</b><i>s</i></div>
+
+    <div id="load-guide-panel" class="guide-panel hidden">
+      <h3>📋 负荷管理指南</h3>
+      <div id="guide-content"></div>
+    </div>
+
+    <h2>历史快照</h2>
+    <div class="snap-wrap">
+      <table id="snap-table">
+        <thead><tr><th>时间</th><th>负载</th><th>环温</th><th>热点°C</th><th>位置</th><th>操作</th></tr></thead>
+        <tbody></tbody>
+      </table>
+    </div>
+  </section>
+</main>
+
+<div id="modal" class="modal hidden">
+  <div class="modal-content">
+    <span class="close">&times;</span>
+    <div id="modal-body"></div>
+  </div>
+</div>
+
+<script src="app.js"></script>
+</body>
+</html>
